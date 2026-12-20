@@ -4,3 +4,24 @@ ansible_python_interpreter: /usr/bin/python3
 
 ansible_ssh_private_key_file: ~/.ssh/ansible_lab_ed25519
 ansible_ssh_common_args: "-o IdentitiesOnly=yes"
+
+# Supported operating system
+lab_supported_distribution: Debian
+lab_supported_major_version: "13"
+
+# System configuration
+lab_timezone: Europe/Madrid
+
+# Package management
+lab_apt_cache_valid_time: 3600
+
+lab_common_packages:
+  - ca-certificates
+  - curl
+  - rsync
+  - iproute2
+  - procps
+  - unzip
+  - cron
+  - tzdata
+  - systemd-timesyncd

@@ -1,0 +1,6 @@
+---
+- name: Verify infrastructure connectivity
+  ansible.builtin.import_playbook: check_connectivity.yml
+
+- name: Verify common server configuration
+  ansible.builtin.import_playbook: verify_baseline.yml

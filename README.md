@@ -1,6 +1,6 @@
 # Ansible Infrastructure Lab
 
-![Version](https://img.shields.io/badge/version-0.1.0-blue)
+![Version](https://img.shields.io/badge/version-0.2.0-blue)
 ![Language](https://img.shields.io/badge/language-YAML-green)
 ![Platform](https://img.shields.io/badge/platform-Linux-orange)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
@@ -34,6 +34,14 @@ infrastructure automation and security-conscious design.
 - Centralized Ansible configuration.
 - Automated connectivity verification.
 - Administrative privilege validation.
+- Operating system compatibility validation.
+- Automated system package management.
+- Centralized timezone configuration.
+- System service management.
+- Event-driven service handlers.
+- Selective task execution through tags.
+- Check mode and idempotent execution.
+- Independent infrastructure verification.
 
 ### Security
 
@@ -63,6 +71,7 @@ network while retaining NAT connectivity for package updates.
 - Git.
 - VirtualBox or an equivalent virtualization platform.
 - Two managed Linux servers.
+- community.general collection (14.1.0).
 
 The laboratory was developed using Debian 13,
 Ansible Core 2.19.11 and Python 3.13.5.
@@ -81,6 +90,12 @@ Clone the repository:
 ```bash
 git clone https://github.com/salviiicv/ansible-infrastructure-lab.git
 cd ansible-infrastructure-lab
+```
+
+Install the required Ansible collections:
+
+```bash
+ansible-galaxy collection install -r requirements.yml
 ```
 
 Prepare the managed servers, network configuration
@@ -114,6 +129,36 @@ Validate administrative access:
 ansible-playbook playbooks/check_connectivity.yml
 ```
 
+Apply the complete infrastructure configuration:
+
+```bash
+ansible-playbook playbooks/site.yml
+```
+
+Verify the infrastructure without modifying its configuration:
+
+```bash
+ansible-playbook playbooks/verify.yml
+```
+
+Preview configuration changes:
+
+```bash
+ansible-playbook playbooks/site.yml --check --diff
+```
+
+Configure a specific server:
+
+```bash
+ansible-playbook playbooks/site.yml --limit web01
+```
+
+Execute only service management tasks after the initial setup:
+
+```bash
+ansible-playbook playbooks/site.yml --tags services
+```
+
 ## Configuration
 
 The project uses the following configuration files:
@@ -123,6 +168,17 @@ The project uses the following configuration files:
 | ansible.cfg | Global Ansible configuration |
 | inventories/lab/hosts.yml | Server inventory |
 | inventories/lab/group_vars/all.yml | Shared host variables |
+| requirements.yml | Ansible collection dependencies |
+
+### Common Variables
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| lab_supported_distribution | Debian | Supported distribution |
+| lab_supported_major_version | 13 | Supported major version |
+| lab_timezone | Europe/Madrid | System timezone |
+| lab_apt_cache_valid_time | 3600 | APT cache validity in seconds |
+| lab_common_packages | Package list | Required system packages |
 
 ## Project Structure
 
@@ -136,11 +192,16 @@ ansible-infrastructure-lab/
 │       │   └── all.yml
 │       └── hosts.yml
 ├── playbooks/
-│   └── check_connectivity.yml
+│   ├── bootstrap.yml
+│   ├── check_connectivity.yml
+│   ├── site.yml
+│   ├── verify.yml
+│   └── verify_baseline.yml
 ├── .gitignore
 ├── ansible.cfg
 ├── LICENSE
-└── README.md
+├── README.md
+└── requirements.yml
 ```
 
 ## Security and Limitations
@@ -161,7 +222,8 @@ be included in the repository.
 - [x] SSH authentication.
 - [x] Ansible inventory and configuration.
 - [x] Connectivity verification.
-- [ ] Infrastructure configuration playbooks.
+- [x] Infrastructure configuration playbooks.
+- [x] Baseline configuration verification.
 - [ ] Reusable Ansible roles.
 - [ ] Server hardening.
 - [ ] Secrets management.

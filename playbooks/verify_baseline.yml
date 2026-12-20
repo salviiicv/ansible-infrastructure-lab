@@ -1,0 +1,45 @@
+- name: Verify common server configuration
+  hosts: all
+  gather_facts: false
+  any_errors_fatal: true
+
+  tasks:
+    - name: Gather installed package information
+      ansible.builtin.package_facts:
+        manager: apt
+
+    - name: Verify required packages are installed
+      ansible.builtin.assert:
+        that:
+          - item in ansible_facts["packages"]
+        fail_msg: "Required package is missing: {{ item }}"
+        success_msg: "Package is installed: {{ item }}"
+      loop: "{{ lab_common_packages }}"
+
+    - name: Gather system service information
+      ansible.builtin.service_facts:
+
+    - name: Verify required services
+      ansible.builtin.assert:
+        that:
+          - item in ansible_facts["services"]
+          - ansible_facts["services"][item]["state"] == "running"
+          - ansible_facts["services"][item]["status"] == "enabled"
+        fail_msg: "Service validation failed: {{ item }}"
+        success_msg: "Service is running and enabled: {{ item }}"
+      loop:
+        - cron.service
+        - systemd-timesyncd.service
+
+    - name: Read current system timezone
+      ansible.builtin.command: timedatectl show -p Timezone --value
+      register: timezone_check
+      changed_when: false
+      check_mode: false
+
+    - name: Verify configured timezone
+      ansible.builtin.assert:
+        that:
+          - timezone_check.stdout == lab_timezone
+        fail_msg: "System timezone does not match the configuration."
+        success_msg: "System timezone is correctly configured."

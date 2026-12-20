@@ -213,3 +213,39 @@ without unreachable hosts, failures or changes.
 
 Private keys, passphrases and unencrypted credentials
 must never be published.
+
+## 8. Automated Baseline Configuration
+
+Install the required Ansible collections on the controller:
+
+```bash
+ansible-galaxy collection install -r requirements.yml
+```
+
+The baseline configuration includes common system packages,
+timezone management, Cron and time synchronization services.
+
+Adjust the configuration variables in:
+
+```text
+inventories/lab/group_vars/all.yml
+```
+
+Apply the configuration:
+
+```bash
+ansible-playbook playbooks/site.yml
+```
+
+Verify the resulting infrastructure:
+
+```bash
+ansible-playbook playbooks/verify.yml
+```
+
+Run the configuration playbook again to validate idempotence.
+With no configuration changes required and a valid APT cache,
+both servers should report zero changes.
+
+The validation playbook checks the expected configuration
+without performing automatic remediation.

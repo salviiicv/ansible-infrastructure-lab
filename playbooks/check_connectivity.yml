@@ -2,6 +2,8 @@
 - name: Verify infrastructure connectivity
   hosts: all
   gather_facts: false
+  any_errors_fatal: true
+  tags: [always]
 
   tasks:
     - name: Verify SSH and Python connectivity
@@ -10,6 +12,7 @@
     - name: Verify administrative privileges
       become: true
       ansible.builtin.command: id -u
+      check_mode: false
       register: privilege_check
       changed_when: false
       failed_when: >-

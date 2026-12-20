@@ -1,0 +1,53 @@
+---
+- name: Configure common server baseline
+  hosts: all
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+
+  pre_tasks:
+    - name: Validate operating system compatibility
+      tags: [always]
+      ansible.builtin.assert:
+        that:
+          - ansible_facts["distribution"] == lab_supported_distribution
+          - ansible_facts["distribution_major_version"] == lab_supported_major_version
+        fail_msg: "Unsupported operating system."
+        success_msg: "Supported operating system detected."
+
+  tasks:
+    - name: Install common system packages
+      tags: [packages]
+      ansible.builtin.apt:
+        name: "{{ lab_common_packages }}"
+        state: present
+        update_cache: true
+        cache_valid_time: "{{ lab_apt_cache_valid_time }}"
+        install_recommends: false
+        lock_timeout: 120
+
+    - name: Configure system timezone
+      tags: [timezone]
+      community.general.timezone:
+        name: "{{ lab_timezone }}"
+      notify: Restart Cron
+
+    - name: Ensure Cron service is enabled and running
+      tags: [services]
+      ansible.builtin.service:
+        name: cron
+        state: started
+        enabled: true
+
+    - name: Ensure time synchronization service is enabled
+      tags: [services]
+      ansible.builtin.service:
+        name: systemd-timesyncd
+        state: started
+        enabled: true
+
+  handlers:
+    - name: Restart Cron
+      ansible.builtin.service:
+        name: cron
+        state: restarted
