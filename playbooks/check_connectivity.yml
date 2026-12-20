@@ -1,0 +1,17 @@
+---
+- name: Verify infrastructure connectivity
+  hosts: all
+  gather_facts: false
+
+  tasks:
+    - name: Verify SSH and Python connectivity
+      ansible.builtin.ping:
+
+    - name: Verify administrative privileges
+      become: true
+      ansible.builtin.command: id -u
+      register: privilege_check
+      changed_when: false
+      failed_when: >-
+        privilege_check.rc != 0 or
+        privilege_check.stdout != "0"

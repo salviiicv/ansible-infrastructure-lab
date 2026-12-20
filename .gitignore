@@ -1,0 +1,29 @@
+# Ansible
+.ansible/
+*.retry
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Credentials and secrets
+secrets/
+.env
+.env.*
+!.env.example
+.vault_pass*
+vault-password.txt
+*.pem
+*.key
+ansible_lab_ed25519*
+
+# Development environments
+.vscode/
+.idea/
+
+# Temporary files
+*.tmp
+*.swp
