@@ -4,3 +4,9 @@
 
 - name: Apply common server configuration
   ansible.builtin.import_playbook: bootstrap.yml
+
+- name: Apply web server configuration
+  ansible.builtin.import_playbook: configure_web.yml
+
+- name: Apply database server configuration
+  ansible.builtin.import_playbook: configure_database.yml

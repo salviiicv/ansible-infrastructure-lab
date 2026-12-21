@@ -1,6 +1,6 @@
 # Ansible Infrastructure Lab
 
-![Version](https://img.shields.io/badge/version-0.2.0-blue)
+![Version](https://img.shields.io/badge/version-0.3.0-blue)
 ![Language](https://img.shields.io/badge/language-YAML-green)
 ![Platform](https://img.shields.io/badge/platform-Linux-orange)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
@@ -42,6 +42,29 @@ infrastructure automation and security-conscious design.
 - Selective task execution through tags.
 - Check mode and idempotent execution.
 - Independent infrastructure verification.
+- Reusable Ansible roles.
+- Role defaults and group-specific variables.
+- Dynamic configuration through Jinja2 templates.
+- Automated service deployment and verification.
+
+### Web Server
+
+- Automated Nginx deployment.
+- Private network interface binding.
+- Jinja2-generated infrastructure website.
+- HTTP health endpoint.
+- Configuration validation and controlled service reload.
+- Automated HTTP and service verification.
+
+### Database Server
+
+- Automated PostgreSQL 17 deployment.
+- Local database connectivity.
+- Centralized database configuration.
+- Automated database and table creation.
+- Inventory synchronization through parameterized SQL.
+- Idempotent record updates.
+- Database configuration and service verification.
 
 ### Security
 
@@ -58,6 +81,9 @@ infrastructure automation and security-conscious design.
 | asir-lab | Ansible Controller | 10.77.77.10 |
 | web01 | Web Server | 10.77.77.20 |
 | db01 | Database Server | 10.77.77.30 |
+| common | all | Common system configuration |
+| nginx | webservers | Web server deployment |
+| postgresql | dbservers | Database server deployment
 
 All nodes communicate through an internal VirtualBox
 network while retaining NAT connectivity for package updates.
@@ -72,6 +98,7 @@ network while retaining NAT connectivity for package updates.
 - VirtualBox or an equivalent virtualization platform.
 - Two managed Linux servers.
 - community.general collection (14.1.0).
+- community.postgresql collection (5.1.3).
 
 The laboratory was developed using Debian 13,
 Ansible Core 2.19.11 and Python 3.13.5.
@@ -159,6 +186,30 @@ Execute only service management tasks after the initial setup:
 ansible-playbook playbooks/site.yml --tags services
 ```
 
+### Service Deployment
+
+Deploy the web server independently:
+
+```bash
+ansible-playbook playbooks/configure_web.yml
+```
+
+Deploy the database server independently:
+
+```bash
+ansible-playbook playbooks/configure_database.yml
+```
+
+### Service Verification
+
+```bash
+ansible-playbook playbooks/verify_web.yml
+ansible-playbook playbooks/verify_database.yml
+```
+
+For browser access and database inspection, see the
+[Laboratory Setup Guide](docs/lab-setup.md).
+
 ## Configuration
 
 The project uses the following configuration files:
@@ -169,6 +220,9 @@ The project uses the following configuration files:
 | inventories/lab/hosts.yml | Server inventory |
 | inventories/lab/group_vars/all.yml | Shared host variables |
 | requirements.yml | Ansible collection dependencies |
+| inventories/lab/group_vars/webservers.yml | Web server variables |
+| inventories/lab/group_vars/dbservers.yml | Database server variables |
+| roles/ | Reusable configuration roles |
 
 ### Common Variables
 
@@ -189,14 +243,49 @@ ansible-infrastructure-lab/
 ├── inventories/
 │   └── lab/
 │       ├── group_vars/
-│       │   └── all.yml
+│       │   ├── all.yml
+│       │   ├── dbservers.yml
+│       │   └── webservers.yml
 │       └── hosts.yml
 ├── playbooks/
 │   ├── bootstrap.yml
 │   ├── check_connectivity.yml
+│   ├── configure_database.yml
+│   ├── configure_web.yml
 │   ├── site.yml
 │   ├── verify.yml
-│   └── verify_baseline.yml
+│   ├── verify_baseline.yml
+│   ├── verify_database.yml
+│   └── verify_web.yml
+├── roles/
+│   ├── common/
+│   │   ├── defaults/
+│   │   │   └── main.yml
+│   │   ├── handlers/
+│   │   │   └── main.yml
+│   │   └── tasks/
+│   │       └── main.yml
+│   ├── nginx/
+│   │   ├── defaults/
+│   │   │   └── main.yml
+│   │   ├── files/
+│   │   │   └── style.css
+│   │   ├── handlers/
+│   │   │   └── main.yml
+│   │   ├── tasks/
+│   │   │   └── main.yml
+│   │   └── templates/
+│   │       ├── index.html.j2
+│   │       └── site.conf.j2
+│   └── postgresql/
+│       ├── defaults/
+│       │   └── main.yml
+│       ├── handlers/
+│       │   └── main.yml
+│       ├── tasks/
+│       │   └── main.yml
+│       └── templates/
+│           └── lab.conf.j2
 ├── .gitignore
 ├── ansible.cfg
 ├── LICENSE
@@ -215,6 +304,12 @@ privileges through passwordless sudo.
 Private SSH keys and unencrypted credentials must never
 be included in the repository.
 
+Nginx listens on the private network interface using HTTP.
+PostgreSQL is restricted to local connectivity.
+
+Remote database authentication and additional server
+hardening will be implemented in later development phases.
+
 ## Roadmap
 
 - [x] Virtualized infrastructure.
@@ -224,7 +319,12 @@ be included in the repository.
 - [x] Connectivity verification.
 - [x] Infrastructure configuration playbooks.
 - [x] Baseline configuration verification.
-- [ ] Reusable Ansible roles.
+- [x] Reusable Ansible roles.
+- [x] Automated Nginx deployment.
+- [x] Automated PostgreSQL deployment.
+- [x] Jinja2 configuration templates.
+- [x] Database inventory synchronization.
+- [x] Service-specific verification playbooks.
 - [ ] Server hardening.
 - [ ] Secrets management.
 - [ ] Automated testing and idempotence validation.

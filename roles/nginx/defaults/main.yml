@@ -1,0 +1,11 @@
+---
+nginx_package: nginx
+nginx_service: nginx
+
+nginx_listen_address: "127.0.0.1"
+nginx_listen_port: 80
+nginx_server_name: localhost
+
+nginx_site_name: infrastructure-lab
+nginx_document_root: /var/www/ansible-lab
+nginx_site_title: Ansible Infrastructure Lab

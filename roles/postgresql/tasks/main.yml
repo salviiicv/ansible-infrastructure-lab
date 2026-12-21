@@ -1,0 +1,126 @@
+---
+- name: Install PostgreSQL and required dependencies
+  ansible.builtin.apt:
+    name: "{{ postgresql_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: "{{ lab_apt_cache_valid_time }}"
+    install_recommends: false
+    lock_timeout: 120
+    policy_rc_d: 101
+
+- name: Check PostgreSQL cluster configuration
+  ansible.builtin.stat:
+    path: "{{ postgresql_config_dir }}/postgresql.conf"
+  register: postgresql_config
+
+- name: Verify PostgreSQL cluster exists
+  ansible.builtin.assert:
+    that:
+      - postgresql_config.stat.exists
+    fail_msg: "PostgreSQL cluster configuration in missing."
+    success_msg: "PostgreSQL cluster configuration found."
+
+- name: Ensure PostgreSQL configuration directory exists
+  ansible.builtin.file:
+    path: "{{ postgresql_config_dir }}/conf.d"
+    state: directory
+    owner: root
+    group: postgres
+    mode: "0750"
+
+- name: Enable additional PostgreSQL configuration files
+  ansible.builtin.lineinfile:
+    path: "{{ postgresql_config_dir }}/postgresql.conf"
+    regexp: '^\s*#?\s*include_dir\s*='
+    line: "include_dir = 'conf.d'"
+  notify: Restart PostgreSQL cluster
+
+- name: Deploy PostgreSQL configuration
+  ansible.builtin.template:
+    src: lab.conf.j2
+    dest: "{{ postgresql_config_dir }}/conf.d/99-infrastructure-lab.conf"
+    owner: root
+    group: postgres
+    mode: "0640"
+  notify: Restart PostgreSQL cluster
+
+- name: Validate PostgreSQL listening configuration
+  become_user: postgres
+  ansible.builtin.command:
+    argv:
+      - "/usr/lib/postgresql/{{ postgresql_major_version }}/bin/postgres"
+      - -D
+      - "/var/lib/postgresql/{{ postgresql_major_version }}/{{ postgresql_cluster_name }}"
+      - -c
+      - "config_file={{ postgresql_config_dir }}/postgresql.conf"
+      - -C
+      - listen_addresses
+  register: postgresql_config_check
+  changed_when: false
+  failed_when: >-
+    postgresql_config_check.rc != 0 or
+    postgresql_config_check.stdout | trim != postgresql_listen_addresses
+
+- name: Ensure PostgreSQL service is enabled
+  ansible.builtin.service:
+    name: "{{ postgresql_service }}"
+    state: started
+    enabled: true
+
+- name: Ensure PostgreSQL cluster is running
+  ansible.builtin.service:
+    name: "{{ postgresql_cluster_service }}"
+    state: started
+
+- name: Apply pending PostgreSQL configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure infrastructure database exists
+  become_user: postgres
+  community.postgresql.postgresql_db:
+    name: "{{ postgresql_database }}"
+    owner: postgres
+    state: present
+    login_user: postgres
+    login_unix_socket: "{{ postgresql_socket_dir }}"
+    login_port: "{{ postgresql_port }}"
+
+- name: Ensure managed servers table exists
+  become_user: postgres
+  community.postgresql.postgresql_table:
+    login_db: "{{ postgresql_database }}"
+    login_user: postgres
+    login_unix_socket: "{{ postgresql_socket_dir }}"
+    login_port: "{{ postgresql_port }}"
+    table: public.managed_servers
+    owner: postgres
+    state: present
+    columns:
+      - hostname text PRIMARY KEY
+      - server_role text NOT NULL
+      - ip_address inet NOT NULL UNIQUE
+
+- name: Synchronize managed server records
+  become_user: postgres
+  community.postgresql.postgresql_query:
+    login_db: "{{ postgresql_database }}"
+    login_user: postgres
+    login_unix_socket: "{{ postgresql_socket_dir }}"
+    login_port: "{{ postgresql_port }}"
+    query: >-
+      INSERT INTO public.managed_servers
+      (hostname, server_role, ip_address)
+      VALUES (%s, %s, %s::inet)
+      ON CONFLICT (hostname) DO UPDATE SET
+      server_role = EXCLUDED.server_role,
+      ip_address = EXCLUDED.ip_address
+      WHERE (managed_servers.server_role, managed_servers.ip_address)
+      IS DISTINCT FROM (EXCLUDED.server_role, EXCLUDED.ip_address)
+    positional_args:
+      - "{{ item }}"
+      - "{{ 'web' if item in groups['webservers'] else 'database' }}"
+      - "{{ hostvars[item]['ansible_host'] }}"
+  loop: "{{ groups['webservers'] + groups['dbservers'] }}"
+  register: server_record
+  changed_when: (server_record.rowcount | default(0)) > 0

@@ -167,6 +167,18 @@ Add:
 ansible ALL=(root) NOPASSWD: ALL
 ```
 
+On databse servers, Ansible must also be allowed to
+execute tasks as the PostgreSQL system account.
+
+Use the following sudoers configuration on db01 instead:
+
+```text
+ansible ALL=(root,postgres) NOPASSWD: ALL
+```
+
+The web servers retains the original root-only RunAs
+configuration.
+
 Apply the required ownership and permissions:
 
 ```bash
@@ -249,3 +261,57 @@ both servers should report zero changes.
 
 The validation playbook checks the expected configuration
 without performing automatic remediation.
+
+## 9. Service Deployment
+
+The infrastructure uses reusable Ansible roles to
+configure common system settings, Nginx and PostgreSQL
+
+Deploy all services:
+
+```bash
+ansible-playbook playbooks/site.yml
+```
+
+Verify the deployed infrastructure:
+
+```bash
+ansible-playbook playbooks/verify.yml
+```
+
+Deploy individual services:
+
+```bash
+ansible-playbook playbooks/configure_web.yml
+ansible-playbook playbooks/configure_database.yml
+```
+
+### Web Access
+
+Access the website from the Windows host through an
+SSH tunnel:
+
+```powershell
+ssh -N -L 127.0.0.1:8081:10.77.77.20:80 -p 2222 salvador@127.0.0.1
+```
+
+Open `http://localhost:8081` in a web browser.
+
+Nginx listens on the private network interface.
+
+### Database Access
+
+PostgreSQL initially accepts connections only through
+local interfaces and Unix sockets.
+
+From db01, inspect the synchronized inventory:
+
+```bash
+sudo -u postgres psql -d infrastructure_lab \
+	-c "SELECT * FROM public.managed_servers ORDER BY hostname;"
+```
+
+The database synchronization process inserts missing
+records and updates existing records when required.
+
+Removing a host from the Ansible inventory does not automatically delete its database record.

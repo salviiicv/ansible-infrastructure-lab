@@ -1,0 +1,114 @@
+---
+- name: Verify database servers
+  hosts: dbservers
+  gather_facts: false
+  any_errors_fatal: true
+
+  tasks:
+    - name: Verify database connectivity
+      become: true
+      become_user: postgres
+      community.postgresql.postgresql_query:
+        login_db: "{{ postgresql_database }}"
+        login_user: postgres
+        login_unix_socket: "{{ postgresql_socket_dir }}"
+        login_port: "{{ postgresql_port }}"
+        query: SELECT current_database() AS database
+      register: database_check
+      changed_when: false
+
+    - name: Verify database identity
+      ansible.builtin.assert:
+        that:
+          - database_check.query_result[0]["database"] == postgresql_database
+        fail_msg: "Database validation failed."
+        success_msg: "Database connectivity verified."
+
+    - name: Read managed server records
+      become: true
+      become_user: postgres
+      community.postgresql.postgresql_query:
+        login_db: "{{ postgresql_database }}"
+        login_user: postgres
+        login_unix_socket: "{{ postgresql_socket_dir }}"
+        login_port: "{{ postgresql_port }}"
+        query: >-
+          SELECT hostname, server_role, host(ip_address) AS ip_address
+          FROM public.managed_servers
+      register: inventory_records
+      changed_when: false
+
+    - name: Verify inventory records match
+      ansible.builtin.assert:
+        that:
+          - >-
+            inventory_records.query_result
+            | selectattr('hostname', 'equalto', item)
+            | selectattr('server_role', 'equalto', 'web' if item in groups['webservers'] else 'database')
+            | selectattr('ip_address', 'equalto', hostvars[item]['ansible_host'])
+            | list | length == 1
+        fail_msg: "Inventory record mismatch: {{ item }}"
+        success_msg: "Inventory record verified: {{ item }}"
+      loop: "{{ groups['webservers'] + groups['dbservers'] }}"
+
+    - name: Read PostgreSQL runtime settings
+      become: true
+      become_user: postgres
+      community.postgresql.postgresql_query:
+        login_db: "{{ postgresql_database }}"
+        login_user: postgres
+        login_unix_socket: "{{ postgresql_socket_dir }}"
+        login_port: "{{ postgresql_port }}"
+        query: >-
+          SELECT current_setting('listen_addresses') AS listen_addresses,
+          current_setting('port') AS port,
+          current_setting('password_encryption') AS password_encryption
+      register: database_settings
+      changed_when: false
+
+    - name: Verify PostgreSQL runtime settings
+      ansible.builtin.assert:
+        that:
+          - database_settings.query_result[0]["listen_addresses"] == postgresql_listen_addresses
+          - database_settings.query_result[0]["port"] | int == postgresql_port | int
+          - database_settings.query_result[0]["password_encryption"] == "scram-sha-256"
+        fail_msg: "PostgreSQL configuration mismatch."
+        success_msg: "PostgreSQL runtime settings verified."
+
+    - name: Gather database service information
+      ansible.builtin.service_facts:
+
+    - name: Verify PostgreSQL service state
+      vars:
+        cluster_unit: "postgresql@{{ postgresql_major_version }}-{{ postgresql_cluster_name }}.service"
+      ansible.builtin.assert:
+        that:
+          - ansible_facts["services"]["postgresql.service"]["status"] == "enabled"
+          - ansible_facts["services"][cluster_unit]["state"] == "running"
+        fail_msg: "PostgreSQL service validation failed."
+        success_msg: "PostgreSQL cluster is running and enabled at boot."
+
+    - name: Identify PostgreSQL listening sockets
+      ansible.builtin.command:
+        argv:
+          - ss
+          - -H
+          - -ltn
+          - "sport = :{{ postgresql_port }}"
+      register: database_listeners
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        database_listeners.rc != 0 or
+        database_listeners.stdout_lines | length == 0
+
+    - name: Verify local PostgreSQL binding
+      ansible.builtin.assert:
+        that:
+          - >-
+            item.split()[3] in
+            ['127.0.0.1:' ~ (postgresql_port | string),
+             '[::1]:' ~ (postgresql_port | string)]
+        fail_msg: "Unexpected PostgreSQL listening address."
+        success_msg: "PostgreSQL local binding verified."
+      loop: "{{ database_listeners.stdout_lines }}"

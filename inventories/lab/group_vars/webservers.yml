@@ -1,0 +1,6 @@
+---
+nginx_listen_address: "{{ ansible_host }}"
+nginx_listen_port: 80
+nginx_server_name: "{{ inventory_hostname }}.lab.internal"
+
+nginx_site_title: Ansible Infrastructure Lab

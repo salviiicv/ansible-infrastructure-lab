@@ -1,0 +1,5 @@
+---
+- name: Restart Cron
+  ansible.builtin.service:
+    name: cron
+    state: restarted

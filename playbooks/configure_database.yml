@@ -1,0 +1,10 @@
+---
+- name: Configure database servers
+  hosts: dbservers
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+  tags: [postgresql]
+
+  roles:
+    - postgresql

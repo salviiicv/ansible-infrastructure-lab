@@ -1,0 +1,81 @@
+---
+- name: Verify web servers
+  hosts: webservers
+  gather_facts: false
+  any_errors_fatal: true
+
+  tasks:
+    - name: Check HTTP health endpoint
+      ansible.builtin.uri:
+        url: "http://{{ inventory_hostname }}:{{ nginx_listen_port }}/health"
+        method: GET
+        status_code: 200
+        return_content: true
+        use_proxy: false
+      delegate_to: localhost
+      check_mode: false
+      register: web_health
+
+    - name: Verify HTTP health response
+      ansible.builtin.assert:
+        that:
+          - web_health.content | trim == "healthy"
+        fail_msg: "Web server health check failed."
+        success_msg: "Web server is healthy."
+
+    - name: Check main website
+      ansible.builtin.uri:
+        url: "http://{{ inventory_hostname }}:{{ nginx_listen_port }}/"
+        status_code: 200
+        return_content: true
+        use_proxy: false
+      delegate_to: localhost
+      check_mode: false
+      register: web_index
+
+    - name: Verify website content
+      ansible.builtin.assert:
+        that:
+          - nginx_site_title in web_index.content
+          - inventory_hostname in web_index.content
+        fail_msg: "Website content validation failed."
+        success_msg: "Website content is correct."
+
+    - name: Verify stylesheet availability
+      ansible.builtin.uri:
+        url: "http://{{ inventory_hostname }}:{{ nginx_listen_port }}/style.css"
+        status_code: 200
+        use_proxy: false
+      delegate_to: localhost
+      check_mode: false
+
+    - name: Gather web server service information
+      ansible.builtin.service_facts:
+
+    - name: Verify Nginx service state
+      ansible.builtin.assert:
+        that:
+          - "'nginx.service' in ansible_facts['services']"
+          - ansible_facts["services"]["nginx.service"]["state"] == "running"
+          - ansible_facts["services"]["nginx.service"]["status"] == "enabled"
+        fail_msg: "Nginx service validation failed."
+        success_msg: "Nginx is running and enabled."
+
+    - name: Identify HTTP listening sockets
+      ansible.builtin.command:
+        argv:
+          - ss
+          - -H
+          - -ltn
+          - "sport = :{{ nginx_listen_port }}"
+      register: nginx_listeners
+      changed_when: false
+      check_mode: false
+
+    - name: Verify private HTTP binding
+      ansible.builtin.assert:
+        that:
+          - nginx_listeners.stdout_lines | length == 1
+          - nginx_listeners.stdout.split()[3] == nginx_listen_address ~ ":" ~ (nginx_listen_port | string)
+        fail_msg: "Unexpected HTTP listening address."
+        success_msg: "Nginx listens on the configured private address."

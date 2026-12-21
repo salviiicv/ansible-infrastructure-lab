@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>{{ nginx_site_title | e }}</title>
+	<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+	<main class="container">
+		<h1>{{ nginx_site_title | e }}</h1>
+		<p>Server deployment information</p>
+
+		<dl class="server-info">
+			<dt>Hostname</dt>
+			<dd>{{ inventory_hostname | e }}</dd>
+
+			<dt>Operating System</dt>
+			<dd>{{ ansible_facts["distribution"] | e }} {{ ansible_facts["distribution_version"] | e }}</dd>
+
+			<dt>IP Address</dt>
+			<dd>{{ nginx_listen_address | e }}</dd>
+
+			<dt>HTTP Port</dt>
+			<dd>{{ nginx_listen_port }}</dd>
+
+			<dt>Configuration Management</dt>
+			<dd>Ansible</dd>
+		</dl>
+	</main>
+</body>
+</html>

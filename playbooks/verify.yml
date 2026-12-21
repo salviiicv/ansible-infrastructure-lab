@@ -4,3 +4,9 @@
 
 - name: Verify common server configuration
   ansible.builtin.import_playbook: verify_baseline.yml
+
+- name: Verify web server configuration
+  ansible.builtin.import_playbook: verify_web.yml
+
+- name: Verify database server configuration
+  ansible.builtin.import_playbook: verify_database.yml
