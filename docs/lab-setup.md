@@ -246,13 +246,13 @@ inventories/lab/group_vars/all.yml
 Apply the configuration:
 
 ```bash
-ansible-playbook playbooks/site.yml
+ansible-playbook playbooks/bootstrap.yml
 ```
 
 Verify the resulting infrastructure:
 
 ```bash
-ansible-playbook playbooks/verify.yml
+ansible-playbook playbooks/verify_baseline.yml
 ```
 
 Run the configuration playbook again to validate idempotence.
@@ -265,25 +265,20 @@ without performing automatic remediation.
 ## 9. Service Deployment
 
 The infrastructure uses reusable Ansible roles to
-configure common system settings, Nginx and PostgreSQL
+configure Nginx and PostgreSQL services.
 
-Deploy all services:
-
-```bash
-ansible-playbook playbooks/site.yml
-```
-
-Verify the deployed infrastructure:
-
-```bash
-ansible-playbook playbooks/verify.yml
-```
-
-Deploy individual services:
+Deploy the services:
 
 ```bash
 ansible-playbook playbooks/configure_web.yml
 ansible-playbook playbooks/configure_database.yml
+```
+
+Verify the deployed services:
+
+```bash
+ansible-playbook playbooks/verify_web.yml
+ansible-playbook playbooks/verify_database.yml
 ```
 
 ### Web Access
@@ -315,3 +310,210 @@ The database synchronization process inserts missing
 records and updates existing records when required.
 
 Removing a host from the Ansible inventory does not automatically delete its database record.
+
+## 10. Security Hardening
+
+The infrastructure includes automated security hardening
+for managed Debian servers.
+
+Before applying security policies:
+
+- Create VirtualBox snapshots of both managed servers.
+- Verify Ansible connectivity and privilege escalation.
+- Configure administrative SSH key authentication.
+- Keep VirtualBox console access available for recovery.
+
+Security policies are applied only to managed servers.
+The Ansible control node is not modified.
+
+### Administrative SSH Access
+
+Generate a dedicated administrative SSH key on Windows
+if it does not already exist:
+
+```powershell
+ssh-keygen -t ed25519 -a 64 -f "$env:USERPROFILE\.ssh\asir_lab_admin_ed25519" -C "asir-lab-admin"
+```
+
+Protect the private key with a passphrase.
+
+Before disabling password authentication, copy the public
+key to both managed servers through the control node:
+
+```powershell
+scp -J salvador@127.0.0.1:2222 "$env:USERPROFILE\.ssh\asir_lab_admin_ed25519.pub" salvador@10.77.77.20:~/
+
+scp -J salvador@127.0.0.1:2222 "$env:USERPROFILE\.ssh\asir_lab_admin_ed25519.pub" salvador@10.77.77.30:~/
+```
+
+On each managed server, authorize the administrative key:
+
+```bash
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
+touch ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys
+grep -qxF -- "$(cat ~/asir_lab_admin_ed25519.pub)" ~/.ssh_authorized_key || cat ~/asir_lab_admin_ed25519.pub >> ~/.ssh/authorized_keys
+```
+
+Verify administrative key authentication before proceeding.
+
+Connect to the web server from Windows:
+
+```powershell
+ssh -J salvador@127.0.0.1:2222 -i "$env:USERPROFILE\.ssh\asir_lab_admin_ed25519" -o IdentitiesOnly=yes salvador@10.77.77.20
+```
+
+Connect to the database server:
+
+```powershell
+ssh -J salvador@127.0.0.1:2222 -i "$env:USERPROFILE\.ssh\asir_lab_admin_ed25519" -o IdentitiesOnly
+=yes salvador@10.77.77.30
+```
+
+Never publish private SSH keys in the repository.
+
+### SSH Hardening
+
+Apply SSH security settings one server at a time:
+
+```bash
+ansible-playbook playbooks/harden.yml --limit web01 --tags ssh
+```
+
+Verify new administrative and Ansible SSH sessions
+before continuing with the database server:
+
+```bash
+ansible-playbook playbooks/harden.yml --limit db01 --tags ssh
+```
+
+The SSH policy includes:
+
+- Public key authentication.
+- Disabled password and keyboard-interactive authentication.
+- Disabled root login.
+- User and source address restrictions.
+- Disabled SSH forwarding on managed servers.
+- Configuration validation and rollback on validation failure.
+
+The control node retains its SSH forwarding capabilities
+to support administrative access through the jump host
+
+### Firewall Configuration
+
+Deploy the nftables firewall one server at a time:
+
+```bash
+ansible-playbook playbooks/harden.yml --limit web01 --tags firewall
+ansible-playbook playbooks/harden.yml --limit db01 --tags firewall
+```
+
+Verify connectivity after each deployment:
+
+| Traffic | Policy |
+|---------|--------|
+| Loopback | Allow |
+| Established and related connections | Allow |
+| ICMP and ICMPv6 | Allow |
+| DHCP traffic on NAT interface | Allow |
+| SSH from control node | Allow |
+| HTTP from control node to web01 | Allow |
+| Other incoming connections | Drop |
+| Forwarded connections | Drop |
+| Outgoing connections | Allow |
+
+The managed firewall table is named `infrastructure_lab`.
+
+Inspect the active firewall:
+
+```bash
+sudo nft list table inet infrastructure_lab
+```
+
+PostgreSQL remains restricted to its local interfaces.
+
+### Automatic Security Updates
+
+Configure unattended security updates:
+
+```bash
+ansible-playbook playbooks/harden.yml --tags updates
+```
+
+Security updates are restricted to Debian security origins.
+Automatic system reboots are disabled.
+
+Other package updates and required system reboots must
+be managed manually.
+
+### Web Server Hardening
+
+Deploy the hardened Nginx configuration:
+
+```bash
+ansible-playbook playbooks/configure_web.yml
+```
+
+The configuration includes HTTP security headers,
+server version suppression, request size limits
+and connection timeouts.
+
+HTTP remains restricted to the private laboratory network
+and is not intended for public deployment.
+
+### Security Verification
+
+Verify all implemented security controls:
+
+```bash
+ansible-playbook playbooks/verify_hardening.yml
+```
+
+Individual security components can be verified using tags:
+
+```bash
+ansible-playbook playbooks/verify_hardening.yml --tags ssh
+ansible-playbook playbooks/verify_hardening.yml --tags firewall
+ansible-playbook playbooks/verify_hardening.yml --tags updates
+ansible-playbook playbooks/verify_hardening.yml --tags http
+```
+
+Run the complete infrastructure deployment and verification:
+
+```bash
+ansible-playbook playbooks/site.yml
+ansible-playbook playbooks/verify.yml
+```
+
+Repeated deployments should produce no configuration
+changes when the infrastructure is already compliant.
+
+### Recovery and Troubleshooting
+
+If administrative connectivity is lost, use the
+VirtualBox console to inspect the affected server.
+
+Validate the SSH configuration:
+
+```bash
+sudo sshd -t
+```
+
+Validate the firewall configuration without applying it:
+
+```bash
+sudo nft -c -f /etc/nftables.conf
+```
+
+Review the configuration and correct any errors before
+reloading the affected service.
+
+The deployment does not provide automatic recovery
+from every possible connectivity failure.
+
+If necessary, restore the pre-hardening VirtualBox
+snapshot of the affected server.
+
+The snapshots provide a recovery mechanism for this
+isolated laboratory environment.

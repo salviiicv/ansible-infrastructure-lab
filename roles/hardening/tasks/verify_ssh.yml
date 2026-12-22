@@ -1,0 +1,30 @@
+---
+- name: Read effective SSH security settings
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/sshd
+      - -T
+      - -C
+      - "user={{ item }},host=asir-lab,addr={{ hardening_controller_ip }}"
+  loop: "{{ hardening_ssh_allowed_users }}"
+  register: ssh_verification
+  changed_when: false
+  check_mode: false
+
+- name: Verify SSH security settings
+  ansible.builtin.assert:
+    that:
+      - "'permitrootlogin no' in item.stdout_lines"
+      - "'pubkeyauthentication yes' in item.stdout_lines"
+      - "'passwordauthentication no' in item.stdout_lines"
+      - "'kbdinteractiveauthentication no' in item.stdout_lines"
+      - "'authenticationmethods publickey' in item.stdout_lines"
+      - "'disableforwarding yes' in item.stdout_lines"
+      - "'permittunnel no' in item.stdout_lines"
+      - (item.item ~ '@' ~ hardening_controller_ip) in item.stdout
+      - ('maxauthtries ' ~ hardening_ssh_max_auth_tries) in item.stdout_lines
+    fail_msg: "SSH security verification failed."
+    success_msg: "SSH security settings verified."
+  loop: "{{ ssh_verification.results }}"
+  loop_control:
+    label: "{{ item.item }}"

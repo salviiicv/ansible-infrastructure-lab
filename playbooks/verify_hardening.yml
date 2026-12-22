@@ -1,0 +1,25 @@
+---
+- name: Verify server security hardening
+  hosts: all
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+
+  tasks:
+    - name: Import hardening verification tasks
+      ansible.builtin.import_role:
+        name: hardening
+        tasks_from: verify.yml
+
+- name: Verify web server security hardening
+  hosts: webservers
+  become: false
+  gather_facts: false
+  any_errors_fatal: true
+
+  tasks:
+    - name: Import HTTP security verification tasks
+      ansible.builtin.import_role:
+        name: nginx
+        tasks_from: verify_security.yml
+      tags: [http]

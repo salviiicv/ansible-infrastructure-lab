@@ -1,0 +1,12 @@
+---
+- name: Verify SSH hardening
+  ansible.builtin.import_tasks: verify_ssh.yml
+  tags: [ssh]
+
+- name: Verify firewall hardening
+  ansible.builtin.import_tasks: verify_firewall.yml
+  tags: [firewall]
+
+- name: Verify automatic security updates
+  ansible.builtin.import_tasks: verify_updates.yml
+  tags: [updates]

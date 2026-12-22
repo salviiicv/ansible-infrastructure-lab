@@ -4,3 +4,7 @@ nginx_listen_port: 80
 nginx_server_name: "{{ inventory_hostname }}.lab.internal"
 
 nginx_site_title: Ansible Infrastructure Lab
+
+# Firewall rules
+hardening_firewall_allow_http: true
+hardening_firewall_http_port: "{{ nginx_listen_port }}"

@@ -10,3 +10,5 @@
 
 - name: Verify database server configuration
   ansible.builtin.import_playbook: verify_database.yml
+
+- ansible.builtin.import_playbook: verify_hardening.yml

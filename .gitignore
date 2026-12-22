@@ -27,3 +27,6 @@ ansible_lab_ed25519*
 # Temporary files
 *.tmp
 *.swp
+
+# Administrative SSH keys
+asir_lab_admin_ed25519*

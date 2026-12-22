@@ -1,0 +1,20 @@
+# Managed by Ansible
+
+Port {{ hardening_ssh_port }}
+
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+AuthenticationMethods publickey
+
+MaxAuthTries {{ hardening_ssh_max_auth_tries }}
+LoginGraceTime {{ hardening_ssh_login_grace_time }}
+
+DisableForwarding yes
+PermitTunnel no
+LogLevel VERBOSE
+
+{% for user in hardening_ssh_allowed_users %}
+AllowUsers {{ user }}@{{ hardening_controller_ip }}
+{% endfor %}

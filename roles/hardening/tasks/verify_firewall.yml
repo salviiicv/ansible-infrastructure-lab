@@ -1,0 +1,68 @@
+---
+- name: Verify nftables service status
+  ansible.builtin.command: "systemctl {{ item }} nftables"
+  loop:
+    - is-active
+    - is-enabled
+  changed_when: false
+  check_mode: false
+
+- name: Read active firewall configuration
+  ansible.builtin.command: /usr/sbin/nft -j list table inet infrastructure_lab
+  register: firewall_runtime
+  changed_when: false
+  check_mode: false
+
+- name: Extract firewall chains
+  ansible.builtin.set_fact:
+    firewall_chains: >-
+      {{ (firewall_runtime.stdout | from_json).nftables
+      | selectattr('chain', 'defined')
+      | map(attribute='chain')
+      | list }}
+
+- name: Verify firewall chain policies
+  ansible.builtin.assert:
+    that:
+      - firewall_chains | length == 3
+      - >-
+        (firewall_chains
+        | selectattr('name', 'equalto', item.name)
+        | selectattr('hook', 'equalto', item.name)
+        | selectattr('type', 'equalto', 'filter')
+        | selectattr('prio', 'equalto', 0)
+        | selectattr('policy', 'equalto', item.policy)
+        | list | length) == 1
+    fail_msg: "Unexpected firewall policy: {{ item.name }}"
+    success_msg: "Firewall policy verified: {{ item.name }}"
+  loop:
+    - { name: input, policy: drop }
+    - { name: forward, policy: drop }
+    - { name: output, policy: accept }
+
+- name: Read firewall rules without counter values
+  ansible.builtin.command: /usr/sbin/nft -s list table inet infrastructure_lab
+  register: firewall_stateless
+  changed_when: false
+  check_mode: false
+
+- name: Verify active firewall rules match managed configuration
+  vars:
+    expected_rules: >-
+      {{ lookup('ansible.builtin.template', 'nftables.conf.j2').splitlines()
+      | map('trim')
+      | reject('equalto', '')
+      | reject('match', '^#')
+      | reject('match', '^destroy table ')
+      | map('replace', 'priority 0;', 'priority filter;')
+      | list }}
+    active_rules: >-
+      {{ firewall_stateless.stdout_lines
+      | map('trim')
+      | reject('equalto', '')
+      | list }}
+  ansible.builtin.assert:
+    that:
+      - active_rules == expected_rules
+    fail_msg: "Active firewall rules differ from managed configuration."
+    success_msg: "Active firewall rules match managed configuration."

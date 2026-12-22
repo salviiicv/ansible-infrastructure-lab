@@ -1,0 +1,73 @@
+---
+- name: Check existing managed SSH configuration
+  ansible.builtin.stat:
+    path: /etc/ssh/sshd_config.d/00-infrastructure-lab.conf
+  register: ssh_config_before
+
+- name: Configure OpenSSH securely
+  block:
+    - name: Deploy SSH hardening configuration
+      ansible.builtin.template:
+        src: sshd.conf.j2
+        dest: /etc/ssh/sshd_config.d/00-infrastructure-lab.conf
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+        validate: "/usr/sbin/sshd -t -f %s"
+      register: ssh_config_deployment
+      notify: Reload SSH
+
+    - name: Validate complete SSH configuration
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false
+
+    - name: Inspect effective SSH configuration
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/sshd
+          - -T
+          - -C
+          - "user={{ item }},host=asir-lab,addr={{ hardening_controller_ip }}"
+      loop: "{{ hardening_ssh_allowed_users }}"
+      register: ssh_effective_settings
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Verify effective SSH security policy
+      ansible.builtin.assert:
+        that:
+          - "'permitrootlogin no' in item.stdout_lines"
+          - "'pubkeyauthentication yes' in item.stdout_lines"
+          - "'passwordauthentication no' in item.stdout_lines"
+          - "'kbdinteractiveauthentication no' in item.stdout_lines"
+          - "'authenticationmethods publickey' in item.stdout_lines"
+          - "'disableforwarding yes' in item.stdout_lines"
+          - (item.item ~ '@' ~ hardening_controller_ip) in item.stdout
+        fail_msg: "Effective SSH security policy validation failed."
+        success_msg: "SSH security policy verified."
+      loop: "{{ ssh_effective_settings.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: not ansible_check_mode
+
+  rescue:
+    - name: Restore previous SSH configuration
+      ansible.builtin.copy:
+        src: "{{ ssh_config_deployment.backup_file }}"
+        dest: /etc/ssh/sshd_config.d/00-infrastructure-lab.conf
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      when: ssh_config_deployment.backup_file is defined
+
+    - name: Remove newly created SSH configuration
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/00-infrastructure-lab.conf
+        state: absent
+      when: not ssh_config_before.stat.exists
+
+    - name: Stop deployment after SSH validation failure
+      ansible.builtin.fail:
+        msg: "SSH validation failed. Deployment stopped without reloading SSH."

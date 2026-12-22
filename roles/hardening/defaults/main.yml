@@ -1,0 +1,21 @@
+---
+hardening_controller_ip: "10.77.77.10"
+
+hardening_ssh_port: 22
+hardening_ssh_max_auth_tries: 4
+hardening_ssh_login_grace_time: 30
+
+hardening_ssh_allowed_users:
+  - salvador
+  - ansible
+
+# Firewall configuration
+hardening_firewall_nat_interface: enp0s3
+hardening_firewall_lab_interface: enp0s8
+
+hardening_firewall_allow_http: false
+hardening_firewall_http_port: 80
+
+# Automatic security updates
+hardening_apt_update_interval_days: 1
+hardening_unattended_upgrade_interval_days: 1

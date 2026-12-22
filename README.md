@@ -1,6 +1,6 @@
 # Ansible Infrastructure Lab
 
-![Version](https://img.shields.io/badge/version-0.3.0-blue)
+![Version](https://img.shields.io/badge/version-0.4.0-blue)
 ![Language](https://img.shields.io/badge/language-YAML-green)
 ![Platform](https://img.shields.io/badge/platform-Linux-orange)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
@@ -68,11 +68,17 @@ infrastructure automation and security-conscious design.
 
 ### Security
 
-- Dedicated automation accounts.
-- SSH public key authentication.
-- Passphrase-protected private keys.
+- Dedicated automation and administrative SSH keys.
 - SSH host key verification.
-- Restricted SSH key usage.
+- Controlled administrative privileges.
+- Restricted SSH authentication and source addresses.
+- Disabled root and password-based SSH access.
+- Automated nftables firewall configuration.
+- Server-specific network access policies.
+- Automatic Debian security updates.
+- Nginx security headers and request limits.
+- Local-only PostgreSQL access.
+- Configuration validation and automated security verification.
 
 ## Architecture
 
@@ -156,6 +162,13 @@ Validate administrative access:
 ansible-playbook playbooks/check_connectivity.yml
 ```
 
+Before the first complete deployment, follow the
+[Laboratory Setup Guide](docs/lab-setup.md).
+
+Create recovery snapshots, configure administrative
+SSH keys and verify key-based access to both servers
+before applying security restrictions.
+
 Apply the complete infrastructure configuration:
 
 ```bash
@@ -210,6 +223,35 @@ ansible-playbook playbooks/verify_database.yml
 For browser access and database inspection, see the
 [Laboratory Setup Guide](docs/lab-setup.md).
 
+### Security Hardening
+
+Apply security policies independently:
+
+```bash
+ansible-playbook playbooks/harden.yml
+```
+
+Individual security components can be deployed using tags:
+
+```bash
+ansible-playbook playbooks/harden.yml --tags ssh
+ansible-playbook playbooks/harden.yml --tags firewall
+ansible-playbook playbooks/harden.yml --tags updates
+```
+
+During the initial deployment, apply SSH and firewall
+policies one server at a time and verify connectivity
+before continuing.
+
+Verify the implemented security controls:
+
+```bash
+ansible-playbook playbooks/verify_hardening.yml
+```
+
+All verification tasks are designed to inspect the
+infrastructure without modifying its configuration.
+
 ## Configuration
 
 The project uses the following configuration files:
@@ -234,6 +276,31 @@ The project uses the following configuration files:
 | lab_apt_cache_valid_time | 3600 | APT cache validity in seconds |
 | lab_common_packages | Package list | Required system packages |
 
+### Security Variables
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| hardening_controller_ip | 10.77.77.10 | Authorized control node address |
+| hardening_ssh_port | 22 | SSH listening port |
+| hardening_ssh_max_auth_tries | 4 | Maximum authentication attempts |
+| hardening_ssh_login_grace_time | 30 | Login grace period in seconds |
+| hardening_ssh_allowed_users | salvador, ansible | Authorized SSH users |
+| hardening_firewall_nat_interface | enp0s3 | NAT network interface |
+| hardening_firewall_lab_interface | enp0s8 | Internal network interface |
+| hardening_firewall_allow_http | false | Allow HTTP from control node |
+| hardening_firewall_http_port | 80 | Allowed HTTP port |
+| hardening_apt_update_interval_days | 1 | Package list refresh interval |
+| hardening_unattended_upgrade_interval_days | 1 | Security update interval |
+
+The default security variables are defined in
+`roles/hardening/defaults/main.yml`.
+
+HTTP access in enabled specifically for the web server
+through `inventories/lab/group_vars/webservers.yml`.
+
+Review network addresses, interface names and authorized
+users before applying security policies in another environment.
+
 ## Project Structure
 
 ```text
@@ -252,10 +319,12 @@ ansible-infrastructure-lab/
 │   ├── check_connectivity.yml
 │   ├── configure_database.yml
 │   ├── configure_web.yml
+│   ├── harden.yml
 │   ├── site.yml
 │   ├── verify.yml
 │   ├── verify_baseline.yml
 │   ├── verify_database.yml
+│   ├── verify_hardening.yml
 │   └── verify_web.yml
 ├── roles/
 │   ├── common/
@@ -265,6 +334,24 @@ ansible-infrastructure-lab/
 │   │   │   └── main.yml
 │   │   └── tasks/
 │   │       └── main.yml
+│   ├── hardening/
+│   │   ├── defaults/
+│   │   │   └── main.yml
+│   │   ├── handlers/
+│   │   │   └── main.yml
+│   │   ├── tasks/
+│   │   │   ├── firewall.yml
+│   │   │   ├── main.yml
+│   │   │   ├── ssh.yml
+│   │   │   ├── updates.yml
+│   │   │   ├── verify.yml
+│   │   │   ├── verify_firewall.yml
+│   │   │   ├── verify_ssh.yml
+│   │   │   └── verify_updates.yml
+│   │   └── templates/
+│   │       ├── nftables.conf.j2
+│   │       ├── sshd.conf.j2
+│   │       └── unattended-upgrades.conf.j2
 │   ├── nginx/
 │   │   ├── defaults/
 │   │   │   └── main.yml
@@ -273,7 +360,8 @@ ansible-infrastructure-lab/
 │   │   ├── handlers/
 │   │   │   └── main.yml
 │   │   ├── tasks/
-│   │   │   └── main.yml
+│   │   │   ├── main.yml
+│   │   │   └── verify_security.yml
 │   │   └── templates/
 │   │       ├── index.html.j2
 │   │       └── site.conf.j2
@@ -299,13 +387,29 @@ This project is designed for an isolated laboratory
 environment rather than production deployments.
 
 The dedicated automation account has administrative
-privileges through passwordless sudo.
+privileges through passwordless sudo and must be
+treated as a root-equivalent account.
 
 Private SSH keys and unencrypted credentials must never
 be included in the repository.
 
+SSH access to managed servers is restricted to authorized
+users and the Ansible control node.
+
+The nftables firewall manages a dedicated filtering table.
+Firewall verification is limited to this managed table.
+
+Automatic updates are restricted to Debian security origins.
+System reboots and other package updates require manual
+administration.
+
 Nginx listens on the private network interface using HTTP.
+HTTPS is not currently configured.
+
 PostgreSQL is restricted to local connectivity.
+
+Recovery snapshots and console access are recommended
+before applying security policies.
 
 Remote database authentication and additional server
 hardening will be implemented in later development phases.
@@ -325,9 +429,13 @@ hardening will be implemented in later development phases.
 - [x] Jinja2 configuration templates.
 - [x] Database inventory synchronization.
 - [x] Service-specific verification playbooks.
-- [ ] Server hardening.
-- [ ] Secrets management.
-- [ ] Automated testing and idempotence validation.
+- [x] SSH security hardening.
+- [x] nftables firewall management.
+- [x] Automated security verification.
+- [x] Infrastructure deployment idempotence verification.
+- [ ] Encrypted secrets management.
+- [ ] Restricted remote database authentication.
+- [ ] Automated regression testing.
 - [ ] Continuous integration.
 - [ ] Technical documentation.
 

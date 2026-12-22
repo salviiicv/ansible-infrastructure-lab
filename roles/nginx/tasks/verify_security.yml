@@ -1,0 +1,50 @@
+---
+- name: Read HTTP security headers
+  ansible.builtin.uri:
+    url: "http://{{ hostvars[inventory_hostname].ansible_host }}:{{ nginx_listen_port }}{{ item.path }}"
+    method: HEAD
+    status_code:
+      - "{{ item.status }}"
+    use_proxy: false
+    follow_redirects: none
+    timeout: 5
+  loop:
+    - { path: "/", status: 200 }
+    - { path: "/nonexistent", status: 404}
+  delegate_to: localhost
+  become: false
+  register: http_security
+  changed_when: false
+  check_mode: false
+
+- name: Verify HTTP security headers
+  ansible.builtin.assert:
+    that:
+      - item.server == 'nginx'
+      - item.x_content_type_options == 'nosniff'
+      - item.x_frame_options == 'DENY'
+      - item.referrer_policy == 'no-referrer'
+      - item.permissions_policy == 'camera=(), microphone=(), geolocation=()'
+      - >-
+        item.content_security_policy ==
+        "default-src 'self'; script-src 'none'; object-src 'none';
+        base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+    fail_msg: "HTTP security headers verification failed."
+    success_msg: "HTTP security headers verified."
+  loop: "{{ http_security.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+
+- name: Verify HTTP request body size limit
+  ansible.builtin.uri:
+    url: "http://{{ hostvars[inventory_hostname].ansible_host }}:{{ nginx_listen_port }}/"
+    method: POST
+    body: "{{ 'x' * 65536 }}"
+    body_format: raw
+    status_code: 413
+    use_proxy: false
+    timeout: 5
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  check_mode: false

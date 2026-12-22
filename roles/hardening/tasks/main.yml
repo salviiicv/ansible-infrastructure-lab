@@ -1,0 +1,12 @@
+---
+- name: Apply SSH hardening
+  ansible.builtin.import_tasks: ssh.yml
+  tags: [ssh]
+
+- name: Apply firewall configuration
+  ansible.builtin.import_tasks: firewall.yml
+  tags: [firewall]
+
+- name: Configure automatic security updates
+  ansible.builtin.import_tasks: updates.yml
+  tags: [updates]

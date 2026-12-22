@@ -1,0 +1,38 @@
+#!/usr/sbin/nft -f
+
+# Managed by Ansible
+
+destroy table inet infrastructure_lab
+
+table inet infrastructure_lab {
+	chain input {
+		type filter hook input priority 0; policy drop;
+
+		iifname "lo" accept
+
+		ct state invalid drop
+		ct state established,related accept
+
+		ip protocol icmp accept
+		meta l4proto ipv6-icmp accept
+
+		iifname "{{ hardening_firewall_nat_interface }}" udp sport 67 udp dport 68 accept
+		iifname "{{ hardening_firewall_nat_interface }}" udp sport 547 udp dport 546 accept
+
+		iifname "{{ hardening_firewall_lab_interface }}" ip saddr {{ hardening_controller_ip }} tcp dport {{ hardening_ssh_port }} counter accept
+
+	{% if hardening_firewall_allow_http | bool %}
+		iifname "{{ hardening_firewall_lab_interface }}" ip saddr {{ hardening_controller_ip }} tcp dport {{ hardening_firewall_http_port }} counter accept
+	{% endif %}
+
+		counter drop
+	}
+
+	chain forward {
+		type filter hook forward priority 0; policy drop;
+	}
+
+	chain output {
+		type filter hook output priority 0; policy accept;
+	}
+}

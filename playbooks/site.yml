@@ -10,3 +10,5 @@
 
 - name: Apply database server configuration
   ansible.builtin.import_playbook: configure_database.yml
+
+- ansible.builtin.import_playbook: harden.yml

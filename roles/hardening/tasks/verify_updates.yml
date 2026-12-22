@@ -1,0 +1,64 @@
+---
+- name: Gather installed packages information
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Verify unattended-upgrades is installed
+  ansible.builtin.assert:
+    that:
+      - "'unattended-upgrades' in ansible_facts.packages"
+    success_msg: "Unattended-upgrades is installed."
+
+- name: Read effective APT configuration
+  ansible.builtin.command: /usr/bin/apt-config dump
+  register: apt_configuration
+  changed_when: false
+  check_mode: false
+
+- name: Verify automatic update settings
+  ansible.builtin.assert:
+    that:
+      - >-
+        'APT::Periodic::Enable "1";'
+        in apt_configuration.stdout_lines
+      - >-
+        ('APT::Periodic::Update-Package-Lists "' ~
+        hardening_apt_update_interval_days ~ '";')
+        in apt_configuration.stdout_lines
+      - >-
+        ('APT::Periodic::Unattended-Upgrade "' ~
+        hardening_unattended_upgrade_interval_days ~ '";')
+        in apt_configuration.stdout_lines
+      - >-
+        'Unattended-Upgrade::Automatic-Reboot "false";'
+        in apt_configuration.stdout_lines
+    fail_msg: "Automatic update configuration is incorrect."
+    success_msg: "Automatic update settings verified."
+
+- name: Verify allowed security update origins
+  vars:
+    expected_security_origins:
+      - 'Unattended-Upgrade::Origins-Pattern:: "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";'
+      - 'Unattended-Upgrade::Origins-Pattern:: "origin=Debian,codename=${distro_codename},label=Debian-Security";'
+  ansible.builtin.assert:
+    that:
+      - >-
+        (apt_configuration.stdout_lines
+        | select('match', '^Unattended-Upgrade::Origins-Pattern:: ')
+        | sort) == (expected_security_origins | sort)
+      - >-
+        (apt_configuration.stdout_lines
+        | select('match', '^Unattended-Upgrade::Allowed-Origins:: ')
+        | list | length) == 0
+    fail_msg: "Unexpected automatic update origins."
+    success_msg: "Security update origins verified."
+
+- name: Verify automatic update timers
+  ansible.builtin.command: "systemctl {{ item }}"
+  loop:
+    - is-active apt-daily.timer
+    - is-active apt-daily-upgrade.timer
+    - is-enabled apt-daily.timer
+    - is-enabled apt-daily-upgrade.timer
+  changed_when: false
+  check_mode: false

@@ -1,0 +1,40 @@
+---
+- name: Validate firewall network interfaces
+  ansible.builtin.assert:
+    that:
+      - hardening_firewall_nat_interface in ansible_facts["interfaces"]
+      - hardening_firewall_lab_interface in ansible_facts["interfaces"]
+      - ansible_facts["default_ipv4"]["interface"] == hardening_firewall_nat_interface
+      - ansible_facts[hardening_firewall_lab_interface]["ipv4"]["address"] == ansible_host
+    fail_msg: "Unexpected network configuration. Firewall deployment stopped."
+    success_msg: "Firewall network interfaces verified."
+
+- name: Ensure nftables is installed
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+    update_cache: true
+    cache_valid_time: "{{ lab_apt_cache_valid_time }}"
+    lock_timeout: 120
+    policy_rc_d: 101
+
+- name: Deploy nftables configuration
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+    validate: "/usr/sbin/nft -c -f %s"
+  notify: Reload nftables
+
+- name: Validate deployed firewall configuration
+  ansible.builtin.command: /usr/sbin/nft -c -f /etc/nftables.conf
+  changed_when: false
+
+- name: Ensure nftables is enabled and running
+  ansible.builtin.service:
+    name: nftables
+    state: started
+    enabled: true
